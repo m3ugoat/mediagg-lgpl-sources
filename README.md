@@ -17,7 +17,7 @@ requires.
 | VLCKit | 3.7.4 — `https://code.videolan.org/videolan/VLCKit.git` at `b2edca9ca041eafad1408ee91a55e6d87f7e23d5` |
 | libVLC | 3.0.x — `https://code.videolan.org/videolan/vlc.git`, branch `3.0.x`, at `6de05adc` (VLCKit's own pin, `TESTEDHASH`) |
 | FFmpeg, and libVLC's other contribs | the versions libVLC's `contrib/src/*/` pins at that commit, each by SHA-512 — FFmpeg 8.1.2 among them |
-| Our changes | [`vlckit/patches/`](vlckit/patches) — what each does, and why, is in [`vlckit/README.md`](vlckit/README.md) |
+| Our changes | [`vlckit/patches/`](vlckit/patches) — what each does, and why, is in [`vlckit/README.md`](vlckit/README.md). Libvlc patch `9003` is in builds from `vlckit-3.7.4-mediagg.2` (iPhone 1.0.7); earlier builds are this repository's history before it |
 | How it is built | [`vlckit/build.sh`](vlckit/build.sh): dynamic xcframeworks for iPhone and Apple TV, arm64 device and simulator |
 
 Our changes remove decoders still under patent licence (software H.264, HEVC, VVC, Dolby TrueHD/MLP;
@@ -33,7 +33,7 @@ how long it takes. To use your own build with the app, replace `MobileVLCKit.fra
 |---|---|
 | libVLC | 3.0.24 — `https://code.videolan.org/videolan/vlc.git` at `6de05adcbaf2e8b85fe86aad4169393098628119`, the same libVLC as the iPhone's |
 | FFmpeg, and libVLC's other contribs | the versions libVLC's `contrib/src/*/` pins at that commit, each by SHA-512 — FFmpeg 8.1.2 among them |
-| Our changes | the iPhone's two libVLC patches ([`vlckit/patches/libvlc`](vlckit/patches/libvlc)) and VLCKit's own live555 pin ([`libvlc-macos/patches/libvlc`](libvlc-macos/patches/libvlc)) — what each does is in [`libvlc-macos/README.md`](libvlc-macos/README.md) |
+| Our changes | the iPhone's libVLC patches `9001` and `9002` ([`vlckit/patches/libvlc`](vlckit/patches/libvlc); `9003` from the next Mac release) and VLCKit's own live555 pin ([`libvlc-macos/patches/libvlc`](libvlc-macos/patches/libvlc)) — what each does is in [`libvlc-macos/README.md`](libvlc-macos/README.md) |
 | How it is built | [`libvlc-macos/build.sh`](libvlc-macos/build.sh): dynamic libraries and modules, arm64 and x86_64, for macOS 13 or later |
 
 To rebuild: a Mac with Xcode, then `libvlc-macos/build.sh all` — see `libvlc-macos/README.md`. The app

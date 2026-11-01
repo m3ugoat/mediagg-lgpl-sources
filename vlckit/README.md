@@ -71,6 +71,13 @@ applies them after its own patches:
 - `9002` removes the GPL Yadif code (`yadif.h`, `yadif_template.h`, copied from FFmpeg)
   from the otherwise LGPL deinterlace module. The `yadif` and `yadif2x` mode names still
   work and use the X and Linear algorithms.
+- `9003` compiles out FFmpeg's GPL-only aarch64 files. FFmpeg 8.1 builds
+  `libavcodec/aarch64/ac3dsp_init_aarch64.c`, `libavcodec/aarch64/ac3dsp_neon.S` and
+  `libavutil/aarch64/crc.S`, all GPL-2.0-or-later, even without `--enable-gpl`
+  (`vlckit-3.7.4-mediagg.1` shipped them). The patch adds `--disable-arm-crc` and applies
+  `mediagg-no-gpl-aarch64.patch` to FFmpeg, which drops the three objects from its Makefiles
+  and the `ff_ac3dsp_init_aarch64` call. The AC-3 DSP then uses its C code and CRC-32 its table code.
+  The patch also applies to the macOS build in `libvlc-macos/`.
 
 ## What is removed, and why
 
@@ -114,6 +121,13 @@ nm $X/dSYMs/MobileVLCKit.framework.dSYM/Contents/Resources/DWARF/MobileVLCKit \
 grep videotoolbox vlckit/out/vlc-plugins-iPhone.h  # the hardware decoder is linked in
 grep 's->core_only = 1;' vlckit/work/VLCKit/libvlc/vlc/contrib/*/ffmpeg/libavcodec/dcadec.c
 ```
+
+It also fails on GPL code. The dSYM must not contain the symbols of the three FFmpeg files
+`9003` removes. No compile unit may be a GPL-only source: VLC's, FFmpeg's and every other
+contrib's file is read from the build tree, so `verify` needs `vlckit/work/`. A GPL header
+without "Lesser" or "Library", and with no permissive grant (BSD, MIT, ISC) as an alternative, fails
+the check. The check also fails when most sources are
+missing from disk.
 
 `build.sh licenses` reads the DWARF of every static module and of libvlccore. Each
 compile unit names a source file, whose header gives its licence, and the line tables name

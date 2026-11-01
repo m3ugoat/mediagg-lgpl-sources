@@ -116,6 +116,33 @@ build_platform() { # ios | tvos
 # ---- verification --------------------------------------------------------------------------
 ABSENT="ff_h264_decoder ff_hevc_decoder ff_vvc_decoder ff_truehd_decoder ff_mlp_decoder"
 PRESENT="ff_aac_decoder ff_ac3_decoder ff_eac3_decoder ff_dca_decoder ff_pgssub_decoder ff_dvdsub_decoder ff_dvbsub_decoder ff_mpeg2video_decoder ff_mpeg4_decoder ff_vc1_decoder ff_vp9_decoder ff_flac_decoder ff_alac_decoder ff_mp3float_decoder"
+# Code from FFmpeg's GPL-only aarch64 files (ac3dsp_init_aarch64.c, ac3dsp_neon.S, crc.S),
+# which libvlc patch 9003 compiles out
+GPL_SYMBOLS="ff_ac3dsp_init_aarch64 ff_ac3_exponent_min_neon ff_ac3_extract_exponents_neon ff_float_to_fixed24_neon ff_ac3_sum_square_butterfly_int32_neon ff_ac3_sum_square_butterfly_float_neon ff_crc32_aarch64"
+
+# Every source file compiled into a binary, from its dSYM's compile units, VLC's and every
+# contrib's alike; prints the GPL-only ones: a GPL header with neither the Lesser/Library GPL nor
+# a permissive grant beside it (libgcrypt's rndjent.c is BSD, the GPL only an alternative). Fails
+# when most sources are missing from disk, so a missing build tree cannot pass for a clean binary.
+gpl_sources() { # dsym
+    local cus; cus="$(xcrun dwarfdump --debug-info -r 0 "$1" 2>/dev/null | awk '
+        /DW_TAG_compile_unit/ { name = ""; dir = "" }
+        /DW_AT_name/          { if (match($0, /\("[^"]*"\)/)) name = substr($0, RSTART + 2, RLENGTH - 4) }
+        /DW_AT_comp_dir/      { if (match($0, /\("[^"]*"\)/)) dir = substr($0, RSTART + 2, RLENGTH - 4)
+                                if (name != "") print (name ~ /^\// ? name : dir "/" name) }' | sort -u)"
+    local f found=0 missing=0
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        if [ ! -f "$f" ]; then missing=$((missing + 1)); continue; fi
+        found=$((found + 1))
+        if head -n 40 "$f" | grep -q "General Public License" \
+            && ! head -n 40 "$f" | grep -qiE "Lesser General|Library General|Redistribution and use|Permission is hereby granted|Permission to use, copy, modify"; then
+            echo "$f"
+        fi
+    done <<<"$cus"
+    echo "    sources: $found read, $missing not on disk" >&2
+    [ "$found" -gt "$missing" ]
+}
 
 verify() {
     local fail=0 any=0
@@ -142,6 +169,18 @@ verify() {
             for s in $PRESENT; do
                 if grep -qx "$s" <<<"$syms"; then echo "    present  $s"; else echo "    FAIL: $s missing"; fail=1; fi
             done
+            # 3. no GPL code: neither the known GPL symbols nor any GPL-only source file
+            for s in $GPL_SYMBOLS; do
+                if grep -qx "$s" <<<"$syms"; then echo "    FAIL: GPL symbol $s present"; fail=1; fi
+            done
+            local gpl
+            if ! gpl="$(gpl_sources "$dsym")"; then
+                echo "    FAIL: no compiled source found on disk; the build tree ($WORK) is needed"; fail=1
+            elif [ -n "$gpl" ]; then
+                echo "    FAIL: GPL-only sources compiled in:"; sed 's/^/      /' <<<"$gpl"; fail=1
+            else
+                echo "    no GPL-only source"
+            fi
         done
     done
     for h in "$OUT"/vlc-plugins-*.h; do

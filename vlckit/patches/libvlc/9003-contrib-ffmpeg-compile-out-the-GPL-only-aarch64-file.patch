@@ -1,0 +1,88 @@
+From 2a6c4f6cef27d243de4a0f1853a50dda1210f188 Mon Sep 17 00:00:00 2001
+From: Mediagg <build@mediagg.invalid>
+Date: Sun, 1 Nov 2026 18:00:00 +0000
+Subject: [PATCH] contrib: ffmpeg: compile out the GPL-only aarch64 files
+
+Mediagg build. FFmpeg 8.1 compiles three aarch64 files whose headers are
+GPL-2.0-or-later although --enable-gpl does not gate them:
+libavcodec/aarch64/ac3dsp_init_aarch64.c, libavcodec/aarch64/ac3dsp_neon.S
+and libavutil/aarch64/crc.S. Drop them from the build: the AC-3 DSP falls
+back to its C code, and CRC-32 to the table code (--disable-arm-crc keeps
+HAVE_ARM_CRC at 0, so nothing calls ff_crc32_aarch64).
+---
+ .../src/ffmpeg/mediagg-no-gpl-aarch64.patch   | 38 +++++++++++++++++++
+ contrib/src/ffmpeg/rules.mak                  |  6 +++
+ 2 files changed, 44 insertions(+)
+ create mode 100644 contrib/src/ffmpeg/mediagg-no-gpl-aarch64.patch
+
+diff --git a/contrib/src/ffmpeg/mediagg-no-gpl-aarch64.patch b/contrib/src/ffmpeg/mediagg-no-gpl-aarch64.patch
+new file mode 100644
+index 0000000..9e48547
+--- /dev/null
++++ b/contrib/src/ffmpeg/mediagg-no-gpl-aarch64.patch
+@@ -0,0 +1,38 @@
++--- a/libavcodec/aarch64/Makefile
+++++ b/libavcodec/aarch64/Makefile
++@@ -1,5 +1,4 @@
++ # subsystems
++-OBJS-$(CONFIG_AC3DSP)                   += aarch64/ac3dsp_init_aarch64.o
++ OBJS-$(CONFIG_FDCTDSP)                  += aarch64/fdctdsp_init_aarch64.o
++ OBJS-$(CONFIG_FMTCONVERT)               += aarch64/fmtconvert_init.o
++ OBJS-$(CONFIG_H264CHROMA)               += aarch64/h264chroma_init_aarch64.o
++@@ -42,7 +41,6 @@
++ # subsystems
++ NEON-OBJS-$(CONFIG_AAC_DECODER)         += aarch64/sbrdsp_neon.o
++ NEON-OBJS-$(CONFIG_AAC_ENCODER)         += aarch64/aacencdsp_neon.o
++-NEON-OBJS-$(CONFIG_AC3DSP)              += aarch64/ac3dsp_neon.o
++ NEON-OBJS-$(CONFIG_FDCTDSP)             += aarch64/fdctdsp_neon.o
++ NEON-OBJS-$(CONFIG_FMTCONVERT)          += aarch64/fmtconvert_neon.o
++ NEON-OBJS-$(CONFIG_H264CHROMA)          += aarch64/h264cmc_neon.o
++--- a/libavcodec/ac3dsp.c
+++++ b/libavcodec/ac3dsp.c
++@@ -390,7 +390,7 @@
++     c->downmix_fixed         = NULL;
++ 
++ #if ARCH_AARCH64
++-    ff_ac3dsp_init_aarch64(c);
+++    /* Mediagg build: the aarch64 AC-3 DSP code is GPL-only; use the C code. */
++ #elif ARCH_ARM
++     ff_ac3dsp_init_arm(c);
++ #elif ARCH_X86 && HAVE_X86ASM
++--- a/libavutil/aarch64/Makefile
+++++ b/libavutil/aarch64/Makefile
++@@ -2,8 +2,6 @@
++         aarch64/float_dsp_init.o                                      \
++         aarch64/tx_float_init.o                                       \
++ 
++-ARMV8-OBJS += aarch64/crc.o
++-
++ NEON-OBJS += aarch64/float_dsp_neon.o                                 \
++              aarch64/tx_float_neon.o                                  \
++ 
+diff --git a/contrib/src/ffmpeg/rules.mak b/contrib/src/ffmpeg/rules.mak
+index d2aef03..4add9e5 100644
+--- a/contrib/src/ffmpeg/rules.mak
++++ b/contrib/src/ffmpeg/rules.mak
+@@ -72,6 +72,10 @@ FFMPEGCONF += \
+ 	--disable-decoder=truehd \
+ 	--disable-decoder=mlp
+ 
++# Mediagg: no GPL-only code. FFmpeg's aarch64 CRC-32 (crc.S) is GPL; the
++# AC-3 DSP files are dropped by mediagg-no-gpl-aarch64.patch.
++FFMPEGCONF += --disable-arm-crc
++
+ ifdef ENABLE_PDB
+ FFMPEGCONF += --ln_s=false
+ endif
+@@ -280,6 +284,8 @@ ifdef USE_FFMPEG
+ 	$(APPLY) $(SRC)/ffmpeg/avcodec-fix-compilation-visionos.patch
+ 	# Mediagg: DTS core only (the DTS-HD extensions are patent-live)
+ 	$(APPLY) $(SRC)/ffmpeg/mediagg-dca-core-only.patch
++	# Mediagg: no GPL-only aarch64 files (AC-3 DSP, CRC-32)
++	$(APPLY) $(SRC)/ffmpeg/mediagg-no-gpl-aarch64.patch
+ endif
+ ifdef USE_LIBAV
+ 	$(APPLY) $(SRC)/ffmpeg/libav_gsm.patch
+-- 
+2.51.0
+
