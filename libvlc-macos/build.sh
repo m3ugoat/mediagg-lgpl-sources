@@ -319,6 +319,34 @@ PRESENT="ff_aac_decoder ff_ac3_decoder ff_eac3_decoder ff_dca_decoder ff_pgssub_
 # modules the desktop app needs: hardware decoding, the NSView outputs, the audio output
 NEEDED="codec/libvideotoolbox_plugin codec/libavcodec_plugin video_output/libvout_macosx_plugin video_output/libcaopengllayer_plugin audio_output/libauhal_plugin"
 
+# Code from FFmpeg's GPL-only aarch64 files (ac3dsp_init_aarch64.c, ac3dsp_neon.S, crc.S), which
+# vlckit's libvlc patch 9003 compiles out; the same list as vlckit/build.sh's
+GPL_SYMBOLS="ff_ac3dsp_init_aarch64 ff_ac3_exponent_min_neon ff_ac3_extract_exponents_neon ff_float_to_fixed24_neon ff_ac3_sum_square_butterfly_int32_neon ff_ac3_sum_square_butterfly_float_neon ff_crc32_aarch64"
+
+# Every source file compiled into the modules, the contribs' too (licenses() leaves those to
+# --disable-gpl, which does not gate the three above); prints the GPL-only ones, by
+# vlckit/build.sh's rule. Fails when most sources are missing from disk.
+gpl_sources() {
+    local cus; cus="$(find "$OUT/dSYMs" -path '*/Contents/Resources/DWARF/*' -type f -print0 \
+        | xargs -0 -n 1 xcrun dwarfdump --debug-info -r 0 2>/dev/null | awk '
+        /DW_TAG_compile_unit/ { name = ""; dir = "" }
+        /DW_AT_name/          { if (match($0, /\("[^"]*"\)/)) name = substr($0, RSTART + 2, RLENGTH - 4) }
+        /DW_AT_comp_dir/      { if (match($0, /\("[^"]*"\)/)) dir = substr($0, RSTART + 2, RLENGTH - 4)
+                                if (name != "") print (name ~ /^\// ? name : dir "/" name) }' | sort -u)"
+    local f top found=0 missing=0
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        if [ ! -f "$f" ]; then missing=$((missing + 1)); continue; fi
+        found=$((found + 1)); top="$(head -n 40 "$f" | LC_ALL=C tr -d '\000')"
+        if LC_ALL=C grep -q "General Public License" <<<"$top" \
+            && ! LC_ALL=C grep -qiE "Lesser General|Library General|Redistribution and use|Permission is hereby granted|Permission to use, copy, modify" <<<"$top"; then
+            echo "$f"
+        fi
+    done <<<"$cus"
+    echo "  sources: $found read, $missing not on disk" >&2
+    [ "$found" -gt "$missing" ]
+}
+
 verify() {
     [ -f "$OUT/vlc/lib/libvlc.dylib" ] || die "nothing to verify in $OUT"
     local fail=0 want; want="$(cat "$OUT/archs.txt")"
@@ -358,6 +386,22 @@ verify() {
             if grep -qx "$s" <<<"$syms"; then echo "    present  $s"; else echo "    FAIL: $s missing"; fail=1; fi
         done
     done
+    # ... and no GPL code: neither the known GPL symbols nor any GPL-only source file
+    for a in $want; do
+        syms="$(find "$OUT/dSYMs" -path '*/Contents/Resources/DWARF/*' -type f -print0 \
+                | xargs -0 -n 20 nm -arch "$a" 2>/dev/null | awk '{print $NF}' | sed 's/^_//' | sort -u)"
+        for s in $GPL_SYMBOLS; do
+            if grep -qx "$s" <<<"$syms"; then echo "  FAIL: GPL symbol $s present ($a)"; fail=1; fi
+        done
+    done
+    local gpl
+    if ! gpl="$(gpl_sources)"; then
+        echo "  FAIL: no compiled source found on disk; the build tree ($WORK) is needed"; fail=1
+    elif [ -n "$gpl" ]; then
+        echo "  FAIL: GPL-only sources compiled in:"; sed 's/^/    /' <<<"$gpl"; fail=1
+    else
+        echo "  no GPL-only symbol or source"
+    fi
     # 3. the modules the app needs, and none of the removed ones
     local m
     for m in $NEEDED; do

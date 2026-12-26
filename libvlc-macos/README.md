@@ -74,8 +74,10 @@ Applied to the VLC checkout in this order:
 - `../vlckit/patches/libvlc/9001`: FFmpeg without the H.264, HEVC, VVC, TrueHD and MLP
   decoders, and DTS core only.
 - `../vlckit/patches/libvlc/9002`: the deinterlace module without the GPL Yadif code.
+- `../vlckit/patches/libvlc/9003`: FFmpeg without its three GPL-only aarch64 files, from Mediagg
+  for Mac 0.4.8.
 
-`vlckit/README.md` describes both patches. They are shared, so a change to them changes
+`vlckit/README.md` describes these patches. They are shared, so a change to them changes
 both builds.
 
 ## What is removed, and why
@@ -135,7 +137,8 @@ patches); this is the bible's open issue 30.
 5. **No GPL module.** `build.sh licenses` reads the DWARF in each dSYM. Its compile units name
    the `.c`/`.m` files, and its line tables name every header that contributed code. A module
    fails if any of those files in the VLC tree is GPL-only. The latest build had 233 dylibs,
-   none flagged.
+   none flagged. FFmpeg's and the other contribs' files are read too: none may be GPL-only, and
+   none of the symbols of the three files `9003` leaves out may be present.
 6. **It plays.** `test/play.c` is built with clang against `out/include`. `out/vlc` is copied
    to a temporary directory, as the app will copy it. The test `dlopen`s `lib/libvlc.dylib`
    there with `VLC_PLUGIN_PATH` set and `--vout=dummy --aout=dummy`, and plays
